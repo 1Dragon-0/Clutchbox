@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=ClutchBox
+GenericName=Game Clip Recorder
+Comment=Replay buffer and game clips for Linux
+Exec=clutchbox
+TryExec=clutchbox
+Icon=clutchbox
+Terminal=false
+Categories=AudioVideo;
+Keywords=clip;replay;buffer;record;capture;game;
+StartupNotify=true
+StartupWMClass=clutchbox-ui

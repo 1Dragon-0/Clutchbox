@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ClutchBox</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="23" height="23">
+              <rect x="6" y="7" width="20" height="5" rx="2.5" fill="#161300"/>
+              <rect x="7" y="12" width="18" height="14" rx="4" fill="#161300"/>
+              <path d="M14 15.2v7.6l6.4-3.8z" fill="#ffd21e"/>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <strong>ClutchBox</strong>
+            <span>for Linux</span>
+          </div>
+        </div>
+
+        <nav class="nav">
+          <button class="nav-item active" data-page="home">
+            <span class="nav-icon">◆</span> <span data-i18n="nav.home">Inicio</span>
+          </button>
+          <button class="nav-item" data-page="library">
+            <span class="nav-icon">▤</span> <span data-i18n="nav.library">Biblioteca</span>
+          </button>
+          <button class="nav-item" data-page="community">
+            <span class="nav-icon">◎</span> <span data-i18n="nav.community">Medal.tv</span>
+          </button>
+          <button class="nav-item" data-page="settings">
+            <span class="nav-icon">⚙</span> <span data-i18n="nav.settings">Ajustes</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-foot">
+          <span id="engine-dot" class="dot"></span>
+          <span id="engine-text" data-i18n="status.connecting">Conectando…</span>
+        </div>
+      </aside>
+
+      <main class="main" tabindex="0">
+        <header class="topbar">
+          <div class="titles">
+            <h1 id="page-title" data-i18n="page.home.title">Inicio</h1>
+            <p id="page-sub" data-i18n="page.home.sub">Tu buffer de repetición, listo para guardar.</p>
+          </div>
+          <div class="top-actions">
+            <button id="buffer-pill" class="pill" data-i18n-title="topbar.bufferToggle" title="Activar o desactivar el buffer">
+              <span class="dot"></span><span id="buffer-text" data-i18n="topbar.buffer">Buffer</span>
+            </button>
+            <button id="save-clip" class="btn primary" data-i18n="topbar.saveClip">Guardar clip</button>
+          </div>
+        </header>
+
+        <div id="banner" class="banner hidden"></div>
+
+        <section id="page-home" class="page active">
+          <div class="hero">
+            <div class="hero-main">
+              <span class="eyebrow" id="hero-eyebrow" data-i18n="home.eyebrow">Buffer de repetición</span>
+              <h2 id="hero-title" data-i18n="home.titleLoading">Cargando estado…</h2>
+              <p id="hero-copy" data-i18n="home.copyLoading">
+                ClutchBox guarda los últimos 60 segundos en memoria para que nunca
+                pierdas una jugada.
+              </p>
+              <p id="hero-source" class="hero-source"></p>
+              <div class="hero-actions">
+                <button id="record-toggle" class="btn" data-i18n="home.record">Grabar sesión</button>
+                <button id="hero-clip" class="btn primary" data-i18n="home.saveClip">Guardar clip</button>
+              </div>
+            </div>
+            <div class="hero-badge" id="hero-badge">60s</div>
+          </div>
+
+          <div class="stats" id="home-stats"></div>
+
+          <div class="section-head">
+            <h3 data-i18n="home.recent">Recientes</h3>
+            <button class="link" data-go="library" data-i18n="home.viewLibrary">Ver biblioteca →</button>
+          </div>
+          <div class="clip-grid" id="home-recent"></div>
+        </section>
+
+        <section id="page-library" class="page">
+          <div class="toolbar">
+            <input id="search" class="input" type="search" data-i18n-placeholder="library.searchPlaceholder" placeholder="Buscar por juego o archivo…" />
+            <div class="seg" id="filter" role="group" data-i18n-aria-label="library.filterAria" aria-label="Filtrar por tipo">
+              <button type="button" class="seg-btn active" data-filter="all" data-i18n="library.filterAll">Todo</button>
+              <button type="button" class="seg-btn" data-filter="clip" data-i18n="library.filterClips">Clips</button>
+              <button type="button" class="seg-btn" data-filter="recording" data-i18n="library.filterSessions">Sesiones</button>
+              <button type="button" class="seg-btn" data-filter="edit" data-i18n="library.filterEdits">Recortes</button>
+              <button type="button" class="seg-btn" data-filter="fav" data-i18n="library.filterFavorites">Favoritos</button>
+            </div>
+            <button id="rescan" class="btn ghost" data-i18n="library.rescan">Reescanear</button>
+          </div>
+          <div class="clip-grid" id="library-grid"></div>
+          <p id="library-empty" class="empty hidden" data-i18n="library.empty">
+            No hay clips todavía. Pulsa «Guardar clip» o usa Super + Alt + F8.
+          </p>
+        </section>
+
+        <section id="page-community" class="page">
+          <div class="community-card">
+            <div class="community-logo">◎</div>
+            <div>
+              <h2 data-i18n="community.title">Medal.tv (servicio externo)</h2>
+              <p data-i18n="community.body">
+                ClutchBox no está integrado con Medal.tv. Este botón abre la web de
+                Medal.tv en una ventana aparte para ver tu perfil, las tendencias y
+                los clips de la comunidad. La ventana usa un perfil persistente:
+                solo tendrás que iniciar sesión una vez.
+              </p>
+              <div class="hero-actions">
+                <button id="open-community" class="btn primary" data-i18n="community.open">
+                  Abrir Medal.tv
+                </button>
+                <button id="community-share" class="btn ghost" data-i18n="community.share">
+                  Compartir un clip
+                </button>
+              </div>
+              <p class="fineprint" data-i18n="community.fineprint">
+                Subir clips desde Linux no está disponible por API. Crea el enlace
+                público aquí y súbelo desde Medal.tv en el navegador o en su app.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section id="page-settings" class="page">
+          <div id="settings-body"></div>
+        </section>
+      </main>
+    </div>
+
+    <div id="modal-root"></div>
+    <div id="toasts" class="toasts"></div>
+    <script src="i18n.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

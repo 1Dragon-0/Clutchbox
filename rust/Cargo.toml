@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/clutchbox-core",
+    "crates/clutchbox-cli",
+    "crates/clutchbox-daemon",
+    "crates/clutchbox-ui",
+    "crates/clutchbox-capture",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+authors = ["1Dragon-0"]
+repository = "https://github.com/1Dragon-0/clutchbox"
+rust-version = "1.85"
+
+[workspace.dependencies]
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+clap = { version = "4", features = ["derive"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+walkdir = "2"
+sha2 = "0.10"
+globset = "0.4"
+chrono = { version = "0.4", features = ["clock"] }
+libc = "0.2"
+ureq = { version = "3", features = ["multipart"] }
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+wayland-protocols-plasma = { version = "0.3", features = ["client"] }

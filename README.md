@@ -1,0 +1,204 @@
+# ClutchBox
+
+ClutchBox is a native Linux replay-buffer and game-clip recorder. It keeps the
+last 60 seconds of your screen and audio in memory (or on disk), so you can save
+a clip after something interesting happens without recording the whole session.
+
+Built with Rust, GStreamer and Tauri 2. Capture goes through the PipeWire
+ScreenCast portal; video is encoded as H.264 with VAAPI hardware acceleration
+(x264 fallback) and audio as AAC.
+
+## Features
+
+- 60-second replay buffer, configurable, in RAM or on disk
+- 1080p60 H.264 by default, VAAPI encoding with automatic x264 fallback
+- Desktop audio (monitor) and microphone mixed into a single AAC track
+- Manual clips, recording sessions and automatic buffering while a game runs
+- Clip library with favorites, renaming, trimming and share links
+- Tray icon, single-instance UI, Spanish / English / Russian interface
+- CLI for scripts, compositor hotkeys and automation
+- Game detection for Hyprland, wlroots, KDE Plasma, Sway, GNOME and X11
+- No telemetry
+
+## Requirements
+
+- Linux with PipeWire and `xdg-desktop-portal`
+- GStreamer 1.24+ with the base, good, bad and ugly plugin sets and the
+  PipeWire plugin
+- FFmpeg (trimming and thumbnails)
+- WebKitGTK 4.1 and GTK 3 for the UI
+- A supported compositor for game detection; Hyprland is the primary target
+
+## Install
+
+### Packages
+
+Download the `.deb`, `.rpm` or `.AppImage` from
+[Releases](https://github.com/1Dragon-0/clutchbox/releases).
+
+Debian / Ubuntu 24.04+:
+
+```sh
+sudo apt install ./clutchbox_1.0.0_amd64.deb
+```
+
+Fedora:
+
+```sh
+sudo dnf install ./clutchbox-1.0.0-1.x86_64.rpm
+```
+
+AppImage:
+
+```sh
+chmod +x ClutchBox-1.0.0-x86_64.AppImage
+./ClutchBox-1.0.0-x86_64.AppImage
+```
+
+The AppImage still uses the system WebKitGTK, GStreamer and PipeWire
+libraries, so those must be installed.
+
+### From source
+
+Install the build dependencies for your distribution. On Arch / CachyOS:
+
+```sh
+sudo pacman -S --needed base-devel rust gstreamer gst-plugins-base \
+  gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-plugin-pipewire \
+  pipewire wireplumber ffmpeg webkit2gtk-4.1 gtk3 libayatana-appindicator \
+  xdg-desktop-portal-hyprland
+```
+
+On Debian / Ubuntu 24.04+:
+
+```sh
+sudo apt install build-essential libwebkit2gtk-4.1-dev libgtk-3-dev \
+  libayatana-appindicator3-dev librsvg2-dev libgstreamer1.0-dev \
+  libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base \
+  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+  gstreamer1.0-plugins-ugly gstreamer1.0-pipewire pipewire ffmpeg \
+  xdg-desktop-portal
+```
+
+Then build and install:
+
+```sh
+git clone https://github.com/1Dragon-0/clutchbox.git
+cd clutchbox/rust
+cargo build --release
+
+install -Dm755 target/release/clutchbox        ~/.local/bin/clutchbox
+install -Dm755 target/release/clutchbox-daemon ~/.local/bin/clutchbox-daemon
+install -Dm755 target/release/clutchbox-ui     ~/.local/bin/clutchbox-ui
+install -Dm644 ../assets/clutchbox.desktop     ~/.local/share/applications/clutchbox.desktop
+install -Dm644 crates/clutchbox-ui/icons/icon.png \
+  ~/.local/share/icons/hicolor/512x512/apps/clutchbox.png
+```
+
+All three binaries must be in the same directory (or in `PATH`); the UI and the
+CLI start the daemon from their sibling directory.
+
+## First run
+
+Launch **ClutchBox** from your application menu or run `clutchbox`.
+
+1. The first time, the desktop portal asks which screen to share. Pick the
+   monitor you play on.
+2. Choose the monitor, resolution, frame rate, audio sources and buffer length
+   in **Settings**.
+3. Keep the buffer running. Press the clip hotkey after a good moment, or use
+   **Save clip** in the UI.
+
+Clips are stored in `~/Vídeos/ClutchBox/Clips` (or `~/Videos/...` if that is
+your localized folder).
+
+### Hotkeys
+
+The hotkeys in Settings are reference text: on Hyprland the real binds live in
+your compositor configuration. Example (`~/.config/hypr/hypr-user.lua` or your
+`hyprland.conf`):
+
+```ini
+bind = SUPER ALT, F8,  exec, clutchbox clip
+bind = SUPER ALT, F9,  exec, clutchbox record toggle
+bind = SUPER ALT, F10, exec, clutchbox buffer toggle
+```
+
+## CLI
+
+```sh
+clutchbox status              # buffer / recording state
+clutchbox clip                # save the whole buffer
+clutchbox clip 30             # save the last 30 seconds
+clutchbox record toggle       # start / stop a recording session
+clutchbox buffer toggle       # start / stop the replay buffer
+clutchbox list                # list the library
+clutchbox favorite <file>     # mark a clip as favorite
+clutchbox trim <file> --start 5 --end 20
+clutchbox share <file>        # upload and print a public link
+clutchbox ping                # check that the daemon responds
+```
+
+Run `clutchbox --help` for the full command list.
+
+## Configuration and data
+
+| What | Path |
+|---|---|
+| Configuration | `~/.config/clutchbox/config.toml` |
+| Library database | `~/.local/state/clutchbox/library.db` |
+| Cache, logs, thumbnails | `~/.cache/clutchbox/` |
+| IPC socket | `$XDG_RUNTIME_DIR/clutchbox/clutchbox.sock` |
+| Clips | `~/Vídeos/ClutchBox/Clips` |
+
+The daemon log is `~/.cache/clutchbox/daemon.log`. Set
+`CLUTCHBOX_DEBUG_AV=1` before starting the daemon to log audio/video timing.
+
+## Build and test
+
+```sh
+cd rust
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --release
+```
+
+Packaging scripts live in `packaging/` and are documented in
+[docs/PACKAGING.md](docs/PACKAGING.md).
+
+## Documentation
+
+- [Installation](docs/INSTALL.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Packaging and releases](docs/PACKAGING.md)
+
+## Contributing
+
+Issues and pull requests are welcome. Please keep the code free of comments,
+run `cargo fmt` and `cargo clippy` before sending a patch, and describe the
+distribution and compositor you tested on.
+
+## License
+
+ClutchBox is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+See [LICENSE](LICENSE) for the full text.
+
+---
+
+## Nota en español
+
+ClutchBox es un grabador de clips con búfer de repetición para Linux: mantiene
+los últimos 60 segundos en memoria y los guarda cuando pulsas el atajo, sin
+grabar toda la partida. Usa PipeWire, GStreamer y una interfaz Tauri.
+
+Instala el `.deb`, `.rpm` o `.AppImage` de
+[Releases](https://github.com/1Dragon-0/clutchbox/releases), o compila desde el
+código con las instrucciones de arriba. La primera vez el portal te pedirá qué
+pantalla compartir. Los clips se guardan en `~/Vídeos/ClutchBox/Clips`.
+
+Licencia GPL-3.0-or-later. Copyright (C) 2026 1Dragon-0.

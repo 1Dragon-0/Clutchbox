@@ -1,0 +1,14 @@
+/rust/target/
+/rust/crates/clutchbox-ui/gen/
+/dist/
+/packaging/work/
+*.deb
+*.rpm
+*.AppImage
+*.AppImage.zsync
+*.pyc
+__pycache__/
+.DS_Store
+*.swp
+.idea/
+.vscode/
