@@ -152,6 +152,7 @@ pub struct AudioActivity {
     pub device: String,
     pub peak: f32,
     pub silent_seconds: f64,
+    pub buffers: u64,
 }
 pub struct CaptureEngine {
     pipeline: gst::Pipeline,
@@ -653,6 +654,7 @@ impl CaptureEngine {
         let mut restore_token = settings.restore_token.clone();
         let mut streams = Vec::new();
         let mut geometry = None;
+        let fps = settings.fps.max(1);
         let video_head = match settings.source {
             Source::Portal => {
                 let session = PortalSession::open(
@@ -670,7 +672,8 @@ impl CaptureEngine {
                 geometry = session.geometry();
                 let fd: std::os::fd::OwnedFd = session.pipewire_fd()?.into();
                 let head = format!(
-                    "pipewiresrc path={} fd={} do-timestamp=true ! ",
+                    "pipewiresrc path={} fd={} do-timestamp=true ! \
+                     video/x-raw,framerate={fps}/1 ! ",
                     session.stream().node_id,
                     std::os::fd::AsRawFd::as_raw_fd(&fd)
                 );
@@ -909,6 +912,7 @@ impl CaptureEngine {
                 device: device.clone(),
                 peak: state.peak,
                 silent_seconds: now_ms.saturating_sub(state.last_signal_ms) as f64 / 1000.0,
+                buffers: state.buffers,
             })
             .collect()
     }
@@ -938,10 +942,11 @@ impl CaptureEngine {
         found
     }
     pub fn save_clip(&self, seconds: Option<u32>, path: &Path) -> Result<PathBuf> {
-        let snapshot = {
+        let (snapshot, window) = {
             let ring = self.ring.lock().unwrap();
-            ring.snapshot(seconds)
+            (ring.snapshot(seconds), ring.window_seconds())
         };
+        log_clip_diagnostics(&snapshot, window, self.started.elapsed());
         write_snapshot(&snapshot, path)
     }
     pub fn start_recording(&self, path: &Path) -> Result<()> {
@@ -1098,6 +1103,80 @@ fn spawn_pump(
         }
     })
 }
+#[derive(Default)]
+struct GapStats {
+    packets: usize,
+    gaps: usize,
+    max_gap_ms: f64,
+    max_gap_at: f64,
+}
+fn gap_stats<I>(times: I, threshold: gst::ClockTime) -> GapStats
+where
+    I: IntoIterator<Item = gst::ClockTime>,
+{
+    let mut stats = GapStats::default();
+    let mut origin = None;
+    let mut previous = None;
+    for pts in times {
+        let first = *origin.get_or_insert(pts);
+        if let Some(previous) = previous {
+            let gap = pts.saturating_sub(previous);
+            if gap > threshold {
+                stats.gaps += 1;
+                let ms = gap.mseconds() as f64;
+                if ms > stats.max_gap_ms {
+                    stats.max_gap_ms = ms;
+                    stats.max_gap_at = previous.saturating_sub(first).seconds_f64();
+                }
+            }
+        }
+        stats.packets += 1;
+        previous = Some(pts);
+    }
+    stats
+}
+fn caps_fps(caps: Option<&gst::Caps>) -> Option<f64> {
+    let fraction = caps?.structure(0)?.get::<gst::Fraction>("framerate").ok()?;
+    let denom = fraction.denom();
+    if fraction.numer() == 0 || denom == 0 {
+        None
+    } else {
+        Some(f64::from(fraction.numer()) / f64::from(denom))
+    }
+}
+fn log_clip_diagnostics(snapshot: &Snapshot, window: f64, engine_age: std::time::Duration) {
+    let fps = caps_fps(snapshot.video_caps.as_ref()).unwrap_or(60.0);
+    let video_threshold =
+        gst::ClockTime::from_nseconds((1.5 * 1_000_000_000.0 / fps.max(1.0)) as u64);
+    let video = gap_stats(
+        snapshot.video.iter().map(|packet| packet.pts()),
+        video_threshold,
+    );
+    let audio = gap_stats(
+        snapshot.audio.iter().map(|packet| packet.pts()),
+        gst::ClockTime::from_mseconds(50),
+    );
+    eprintln!(
+        "clutchbox-capture: clip diag ventana={window:.1}s motor={:.1}s \
+         video={} paquetes {fps:.2}fps huecos={} max={:.0}ms@{:.2}s \
+         audio={} paquetes huecos={} max={:.0}ms@{:.2}s",
+        engine_age.as_secs_f64(),
+        video.packets,
+        video.gaps,
+        video.max_gap_ms,
+        video.max_gap_at,
+        audio.packets,
+        audio.gaps,
+        audio.max_gap_ms,
+        audio.max_gap_at,
+    );
+    if engine_age.as_secs_f64() + 1.0 < window {
+        eprintln!(
+            "clutchbox-capture: clip diag el motor arrancó hace {:.1}s y la ventana es de {window:.1}s: el clip puede empezar más tarde",
+            engine_age.as_secs_f64()
+        );
+    }
+}
 fn write_snapshot(snapshot: &Snapshot, path: &Path) -> Result<PathBuf> {
     if snapshot.is_empty() {
         anyhow::bail!("el buffer está vacío (¿acabas de activarlo?)");
@@ -1131,6 +1210,15 @@ fn write_snapshot(snapshot: &Snapshot, path: &Path) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn gap_stats_counts_pts_jumps() {
+        let times = [0, 16, 33, 200, 216].map(gst::ClockTime::from_mseconds);
+        let stats = gap_stats(times, gst::ClockTime::from_mseconds(40));
+        assert_eq!(stats.packets, 5);
+        assert_eq!(stats.gaps, 1);
+        assert!((stats.max_gap_ms - 167.0).abs() < 0.001);
+        assert!((stats.max_gap_at - 0.033).abs() < 0.001);
+    }
     #[test]
     fn parses_monitor_sources() {
         let text = "\
@@ -1180,8 +1268,9 @@ mod tests {
     fn high_gain_is_split_between_two_valid_volumes() {
         let branch = monitor_branch("game.monitor", 30.0);
         assert_eq!(branch.matches("volume name=").count(), 2);
-        let value = "volume=5.623413";
-        assert_eq!(branch.matches(value).count(), 2, "{branch}");
+        for value in ["volume=5.623413"] {
+            assert_eq!(branch.matches(value).count(), 2, "{branch}");
+        }
     }
     #[test]
     fn buffer_peak_reads_common_formats() {
@@ -1255,11 +1344,11 @@ mod tests {
         for _ in 0..120 {
             now += frame;
             pts += frame;
-            correction.update(now, pts);
+            corr = correction.update(now, pts);
         }
         let before = correction.corr_ns;
         now += 10_000_000_000;
-        correction.update(now, pts);
+        corr = correction.update(now, pts);
         for _ in 0..636 {
             now += 2_358_490;
             pts += frame;

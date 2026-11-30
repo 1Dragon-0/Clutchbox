@@ -431,6 +431,9 @@ impl Ring {
             audio_caps: self.audio_caps.clone(),
         }
     }
+    pub fn window_seconds(&self) -> f64 {
+        self.window.seconds_f64()
+    }
     pub fn buffered_seconds(&self) -> f64 {
         match (self.video.front_pts(), self.video.back_pts()) {
             (Some(first), Some(last)) => last.saturating_sub(first).min(self.window).seconds_f64(),

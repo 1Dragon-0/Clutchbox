@@ -1021,12 +1021,7 @@ resolve_source() {
 }
 
 detect_lang() {
-  local value=${LC_ALL:-${LANG:-}}
-  case $value in
-    es*|ES*) printf 'es' ;;
-    ru*|RU*) printf 'ru' ;;
-    *) printf 'en' ;;
-  esac
+  printf 'en'
 }
 
 choose_language() {
