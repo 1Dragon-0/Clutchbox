@@ -31,10 +31,41 @@ ScreenCast portal; video is encoded as H.264 with VAAPI hardware acceleration
 
 ## Install
 
+### Graphical installer (recommended)
+
+Download `install.sh` from
+[Releases](https://github.com/1Dragon-0/clutchbox/releases/latest), make it
+executable and run it:
+
+```sh
+curl -fsSLO https://github.com/1Dragon-0/clutchbox/releases/latest/download/install.sh
+chmod +x install.sh
+./install.sh
+```
+
+The wizard detects your distribution and package manager, installs missing
+dependencies, and asks for the installer language (Spanish, English or
+Russian), the replay-buffer storage (RAM or disk), the clips folder, and whether
+to enable autostart. It installs system-wide under `/usr` and asks for
+administrator permissions only when needed.
+
+From a git checkout, `./install.sh` compiles the local code. Use
+`./install.sh --release` to download the official tarball instead. Other useful
+options:
+
+```sh
+./install.sh --help
+./install.sh --dry-run
+./install.sh --uninstall
+```
+
+The uninstaller removes the application and its autostart entry, and keeps your
+clips and configuration unless you explicitly ask to delete them.
+
 ### Packages
 
-Download the `.deb`, `.rpm` or `.AppImage` from
-[Releases](https://github.com/1Dragon-0/clutchbox/releases).
+The same release also ships `.deb`, `.rpm` and `.AppImage` files if you prefer
+your package manager.
 
 Debian / Ubuntu 24.04+:
 
@@ -60,39 +91,28 @@ libraries, so those must be installed.
 
 ### From source
 
-Install the build dependencies for your distribution. On Arch / CachyOS:
-
-```sh
-sudo pacman -S --needed base-devel rust gstreamer gst-plugins-base \
-  gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-plugin-pipewire \
-  pipewire wireplumber ffmpeg webkit2gtk-4.1 gtk3 libayatana-appindicator \
-  xdg-desktop-portal-hyprland
-```
-
-On Debian / Ubuntu 24.04+:
-
-```sh
-sudo apt install build-essential libwebkit2gtk-4.1-dev libgtk-3-dev \
-  libayatana-appindicator3-dev librsvg2-dev libgstreamer1.0-dev \
-  libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base \
-  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
-  gstreamer1.0-plugins-ugly gstreamer1.0-pipewire pipewire ffmpeg \
-  xdg-desktop-portal
-```
-
-Then build and install:
+The installer handles the build dependencies and Rust toolchain automatically.
+For a manual build, install the development packages listed in
+[docs/INSTALL.md](docs/INSTALL.md), then:
 
 ```sh
 git clone https://github.com/1Dragon-0/clutchbox.git
-cd clutchbox/rust
+cd clutchbox
+./install.sh --source
+```
+
+Or build and install by hand:
+
+```sh
+cd rust
 cargo build --release
 
-install -Dm755 target/release/clutchbox        ~/.local/bin/clutchbox
-install -Dm755 target/release/clutchbox-daemon ~/.local/bin/clutchbox-daemon
-install -Dm755 target/release/clutchbox-ui     ~/.local/bin/clutchbox-ui
-install -Dm644 ../assets/clutchbox.desktop     ~/.local/share/applications/clutchbox.desktop
-install -Dm644 crates/clutchbox-ui/icons/icon.png \
-  ~/.local/share/icons/hicolor/512x512/apps/clutchbox.png
+sudo install -Dm755 target/release/clutchbox        /usr/bin/clutchbox
+sudo install -Dm755 target/release/clutchbox-daemon /usr/bin/clutchbox-daemon
+sudo install -Dm755 target/release/clutchbox-ui     /usr/bin/clutchbox-ui
+sudo install -Dm644 ../assets/clutchbox.desktop     /usr/share/applications/clutchbox.desktop
+sudo install -Dm644 crates/clutchbox-ui/icons/icon.png \
+  /usr/share/icons/hicolor/512x512/apps/clutchbox.png
 ```
 
 All three binaries must be in the same directory (or in `PATH`); the UI and the
@@ -196,9 +216,21 @@ ClutchBox es un grabador de clips con búfer de repetición para Linux: mantiene
 los últimos 60 segundos en memoria y los guarda cuando pulsas el atajo, sin
 grabar toda la partida. Usa PipeWire, GStreamer y una interfaz Tauri.
 
-Instala el `.deb`, `.rpm` o `.AppImage` de
-[Releases](https://github.com/1Dragon-0/clutchbox/releases), o compila desde el
-código con las instrucciones de arriba. La primera vez el portal te pedirá qué
-pantalla compartir. Los clips se guardan en `~/Vídeos/ClutchBox/Clips`.
+La forma recomendada es el instalador gráfico de
+[Releases](https://github.com/1Dragon-0/clutchbox/releases/latest):
+
+```sh
+curl -fsSLO https://github.com/1Dragon-0/clutchbox/releases/latest/download/install.sh
+chmod +x install.sh
+./install.sh
+```
+
+Detecta la distribución, instala las dependencias que falten y te deja elegir
+idioma, búfer en RAM o disco, carpeta de clips y autostart. También hay `.deb`,
+`.rpm` y `.AppImage`, o puedes compilar con `./install.sh --source`. Para
+desinstalar, usa `./install.sh --uninstall`; los clips y la configuración se
+conservan salvo que pidas borrarlos. La primera vez el portal te pedirá qué
+pantalla compartir. Por defecto los clips se guardan en
+`~/Vídeos/ClutchBox/Clips`.
 
 Licencia GPL-3.0-or-later. Copyright (C) 2026 1Dragon-0.

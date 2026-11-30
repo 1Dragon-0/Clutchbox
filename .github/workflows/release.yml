@@ -38,8 +38,13 @@ jobs:
       - name: Build AppImage
         run: bash packaging/build-appimage.sh
 
+      - name: Build tarball and checksums
+        run: bash packaging/build-tarball.sh
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: |
+            dist/*
+            install.sh
           generate_release_notes: true

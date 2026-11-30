@@ -28,11 +28,13 @@ jobs:
             librsvg2-dev libxdo-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
-      - name: Check packaging scripts
+      - name: Check scripts and installer
         run: |
-          for script in packaging/*.sh; do
+          for script in install.sh packaging/*.sh; do
             bash -n "$script"
           done
+          bash install.sh --help >/dev/null
+          bash install.sh --dry-run --yes --source --no-deps >/dev/null
 
       - name: Format
         working-directory: rust

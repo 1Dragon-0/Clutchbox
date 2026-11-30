@@ -36,3 +36,13 @@ stage_tree() {
   install -Dm644 "$root/README.md" "$stage/usr/share/doc/clutchbox/README.md"
   install -Dm644 "$root/LICENSE" "$stage/usr/share/doc/clutchbox/LICENSE"
 }
+
+write_checksums() {
+  local dir=$1
+  (
+    cd "$dir"
+    find . -maxdepth 1 -type f ! -name SHA256SUMS -exec sha256sum {} + \
+      | sed 's#  \./#  #' \
+      | sort -k2 > SHA256SUMS
+  )
+}

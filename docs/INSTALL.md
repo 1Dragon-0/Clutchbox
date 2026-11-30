@@ -12,80 +12,164 @@ ScreenCast portal and the GStreamer plugins used by the capture engine.
   supports wlroots compositors, KDE Plasma, Sway, GNOME and X11.
 
 The UI is built with WebKitGTK 4.1, so Debian 12 and Ubuntu 24.04 or newer are
-required for the prebuilt packages.
+required for the prebuilt packages. The installer can compile from source when
+you run it from a git checkout.
+
+## Graphical installer
+
+The recommended way to install ClutchBox is `install.sh`:
+
+```sh
+curl -fsSLO https://github.com/1Dragon-0/clutchbox/releases/latest/download/install.sh
+chmod +x install.sh
+./install.sh
+```
+
+The installer is a single Zenity/GTK wizard. It falls back to `kdialog`, then to
+`whiptail` or plain terminal prompts when no graphical session is available.
+
+The wizard:
+
+1. Asks for the installer and application language: Spanish, English or Russian.
+2. Detects the distribution, architecture and package manager.
+3. Shows the packages that are missing and installs them with `pacman`, `apt`,
+   `dnf` or `zypper` after confirmation.
+4. Lets you choose RAM or disk for the replay buffer.
+5. Lets you choose the library folder. Clips are written to a `Clips`
+   subfolder. The default follows the application logic:
+   `~/Vídeos/ClutchBox` when `~/Vídeos` exists, otherwise
+   `~/Videos/ClutchBox`.
+6. Offers optional autostart and opening ClutchBox when the installation ends.
+7. Installs the three binaries, the desktop entry and the icons under `/usr`.
+
+Administrator permissions are requested through `pkexec` in graphical sessions
+and through `sudo` in the terminal. Do not run the installer as root; it refuses
+to do so and preserves your user configuration.
+
+When `install.sh` is executed from a git checkout it compiles the local source.
+When it is downloaded on its own it fetches the release tarball and verifies its
+`SHA256SUMS` checksum.
+
+### Installer options
+
+```sh
+./install.sh --help
+```
+
+| Option | Effect |
+|---|---|
+| `--lang=es\|en\|ru` | Set the installer and application language |
+| `--storage=ram\|disk` | Set the replay-buffer storage |
+| `--clips=PATH` | Set the library folder |
+| `--autostart` / `--no-autostart` | Enable or disable autostart |
+| `--launch` / `--no-launch` | Open ClutchBox after installing |
+| `--source` | Compile from the local checkout |
+| `--release[=TAG]` | Download the official release tarball |
+| `--no-deps` | Do not install system packages |
+| `--cli` | Force the terminal interface |
+| `--yes` | Accept defaults without prompting |
+| `--dry-run` | Show the plan without changing anything |
+| `--uninstall` | Remove ClutchBox from `/usr` |
+
+`--uninstall` keeps the clips and the configuration by default. Add
+`--remove-config` to delete `~/.config/clutchbox`, the state and the cache, or
+`--remove-clips` to delete the clip library. The autostart entry is always
+removed.
+
+The installer also copies itself to
+`/usr/share/doc/clutchbox/install.sh`, so the uninstaller remains available:
+
+```sh
+/usr/share/doc/clutchbox/install.sh --uninstall
+```
 
 ## Packages
 
-Grab the latest `.deb`, `.rpm` or `.AppImage` from
-[Releases](https://github.com/1Dragon-0/clutchbox/releases).
+The release also ships `.deb`, `.rpm` and `.AppImage` files:
 
 ```sh
-# Debian / Ubuntu
 sudo apt install ./clutchbox_1.0.0_amd64.deb
-
-# Fedora
 sudo dnf install ./clutchbox-1.0.0-1.x86_64.rpm
-
-# AppImage
 chmod +x ClutchBox-1.0.0-x86_64.AppImage
 ./ClutchBox-1.0.0-x86_64.AppImage
 ```
 
+The packages install the same files under `/usr`. The AppImage still uses the
+system WebKitGTK, GStreamer and PipeWire libraries, so those must be installed.
+
+Fedora users need RPM Fusion for AAC and x264. The installer only uses official
+repositories and prints the exact command when those packages are missing:
+
+```sh
+sudo dnf install gstreamer1-libav gstreamer1-plugins-ugly
+```
+
 ## Build dependencies
+
+The installer installs these automatically when compiling. For a manual build:
 
 ### Arch / CachyOS
 
 ```sh
-sudo pacman -S --needed base-devel rust gstreamer gst-plugins-base \
-  gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-plugin-pipewire \
-  pipewire wireplumber ffmpeg webkit2gtk-4.1 gtk3 libayatana-appindicator \
-  xdg-desktop-portal-hyprland
+sudo pacman -S --needed gcc make pkgconf gstreamer gst-plugins-base \
+  gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav \
+  gst-plugin-pipewire pipewire wireplumber ffmpeg webkit2gtk-4.1 gtk3 \
+  libayatana-appindicator xdg-desktop-portal
 ```
 
 ### Debian / Ubuntu 24.04+
 
 ```sh
-sudo apt install build-essential libwebkit2gtk-4.1-dev libgtk-3-dev \
-  libayatana-appindicator3-dev librsvg2-dev libgstreamer1.0-dev \
-  libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base \
-  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
-  gstreamer1.0-plugins-ugly gstreamer1.0-pipewire pipewire ffmpeg \
-  xdg-desktop-portal
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev \
+  libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev \
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+  gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav \
+  gstreamer1.0-pipewire pipewire wireplumber ffmpeg xdg-desktop-portal
 ```
 
 ### Fedora
 
 ```sh
-sudo dnf install gcc gcc-c++ make rust cargo webkit2gtk4.1-devel gtk3-devel \
-  libayatana-appindicator-gtk3-devel librsvg2-devel gstreamer1-devel \
-  gstreamer1-plugins-base-devel gstreamer1-plugins-good \
-  gstreamer1-plugins-bad-free pipewire-gstreamer ffmpeg-free \
-  xdg-desktop-portal
+sudo dnf install gcc gcc-c++ make pkgconf-pkg-config webkit2gtk4.1-devel \
+  gtk3-devel libayatana-appindicator-gtk3-devel librsvg2-devel libxdo-devel \
+  gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-good \
+  gstreamer1-plugins-bad-free pipewire-gstreamer pipewire wireplumber \
+  ffmpeg-free xdg-desktop-portal
 ```
 
-## Build and install
+## Build and install manually
 
 ```sh
 git clone https://github.com/1Dragon-0/clutchbox.git
-cd clutchbox/rust
+cd clutchbox
+./install.sh --source
+```
+
+Or build the workspace and copy the files yourself:
+
+```sh
+cd rust
 cargo build --release
 ```
 
 Install the three binaries in the same directory:
 
 ```sh
-install -Dm755 target/release/clutchbox        ~/.local/bin/clutchbox
-install -Dm755 target/release/clutchbox-daemon ~/.local/bin/clutchbox-daemon
-install -Dm755 target/release/clutchbox-ui     ~/.local/bin/clutchbox-ui
-install -Dm644 ../assets/clutchbox.desktop     ~/.local/share/applications/clutchbox.desktop
-install -Dm644 crates/clutchbox-ui/icons/icon.png \
-  ~/.local/share/icons/hicolor/512x512/apps/clutchbox.png
+sudo install -Dm755 target/release/clutchbox        /usr/bin/clutchbox
+sudo install -Dm755 target/release/clutchbox-daemon /usr/bin/clutchbox-daemon
+sudo install -Dm755 target/release/clutchbox-ui     /usr/bin/clutchbox-ui
+sudo install -Dm644 ../assets/clutchbox.desktop     /usr/share/applications/clutchbox.desktop
+sudo install -Dm644 crates/clutchbox-ui/icons/icon.png \
+  /usr/share/icons/hicolor/512x512/apps/clutchbox.png
 ```
 
-Make sure `~/.local/bin` is in `PATH`. The UI and the CLI look for the daemon
-next to their own executable and then in `PATH`.
+The UI and the CLI look for the daemon next to their own executable and then in
+`PATH`.
 
 ## First run
+
+Launch **ClutchBox** from your application menu or run:
 
 ```sh
 clutchbox
@@ -95,20 +179,21 @@ The portal asks which screen to share. Pick the monitor you use for games. The
 choice is remembered by the portal; if you change monitors, use **Settings →
 Choose screen again** (or `clutchbox reset-capture`).
 
-Clips are written to `~/Vídeos/ClutchBox/Clips` (or `~/Videos/ClutchBox/Clips`
-when the localized folder does not exist).
+The default clips folder is created by the installer. You can change the
+library folder later in **Settings**.
 
 ## Autostart
 
-ClutchBox has no built-in autostart entry. Add it to your compositor or desktop
-session:
+The installer can create `~/.config/autostart/clutchbox.desktop` with
+`clutchbox --background`, which starts the UI hidden in the tray. The checkbox
+is optional and can be changed later by rerunning the installer or by editing
+that file.
+
+On Hyprland you can use the same command in your compositor configuration:
 
 ```ini
-# Hyprland
 exec-once = clutchbox --background
 ```
-
-`--background` starts the UI hidden in the tray.
 
 ## Hotkeys
 
@@ -169,3 +254,9 @@ webkit2gtk-4.1`).
 
 VAAPI needs a working `/dev/dri/renderD*` device and the GStreamer VAAPI
 plugins. ClutchBox automatically falls back to x264 if VAAPI is unavailable.
+
+### The installer cannot download the release
+
+The standalone installer needs `curl` and network access. From a checkout, use
+`./install.sh --source` to compile instead. You can also install `curl` first
+and rerun the installer.
