@@ -33,6 +33,7 @@ VERSION=
 DISTRO=
 ARCH=
 PM=
+ATOMIC=0
 MISSING=()
 WORK=
 STAGE=
@@ -51,6 +52,7 @@ declare -A T_ES=(
   [deps_skip]="Se omite la instalación de dependencias. Si faltan bibliotecas, ClutchBox no arrancará."
   [deps_third_title]="Dependencias opcionales"
   [deps_third_text]=$'Fedora necesita paquetes de RPM Fusion para AAC y x264. No se activa ningún repositorio automáticamente.\n\nPaquetes que faltan: %s\n\nEjecuta:\n\nsudo dnf install %s\n\nSin ellos, ClutchBox usará lo que haya disponible.'
+  [atomic_text]=$'Este sistema usa una imagen inmutable de Fedora (Silverblue, Kinoite, Bazzite…). El instalador no puede escribir en /usr.\n\nUsa el AppImage o instala ClutchBox dentro de un Toolbox/Distrobox. Para las dependencias del sistema:\n\nsudo rpm-ostree install gstreamer1-plugins-ugly gstreamer1-libav\n\nDespués reinicia el equipo.'
   [storage_title]="Búfer de repetición"
   [storage_text]="¿Dónde quieres guardar el búfer de los últimos segundos?"
   [storage_col]="Almacenamiento"
@@ -148,6 +150,7 @@ declare -A T_EN=(
   [deps_skip]="Dependency installation skipped. If libraries are missing, ClutchBox will not start."
   [deps_third_title]="Optional dependencies"
   [deps_third_text]=$'Fedora needs packages from RPM Fusion for AAC and x264. No repository is enabled automatically.\n\nMissing packages: %s\n\nRun:\n\nsudo dnf install %s\n\nWithout them, ClutchBox will use whatever is available.'
+  [atomic_text]=$'This system runs an immutable Fedora image (Silverblue, Kinoite, Bazzite…). The installer cannot write to /usr.\n\nUse the AppImage or install ClutchBox inside a Toolbox/Distrobox. For the system dependencies:\n\nsudo rpm-ostree install gstreamer1-plugins-ugly gstreamer1-libav\n\nThen reboot.'
   [storage_title]="Replay buffer"
   [storage_text]="Where should the last seconds be stored?"
   [storage_col]="Storage"
@@ -245,6 +248,7 @@ declare -A T_RU=(
   [deps_skip]="Установка зависимостей пропущена. Если библиотек не хватает, ClutchBox не запустится."
   [deps_third_title]="Необязательные зависимости"
   [deps_third_text]=$'Для AAC и x264 в Fedora нужны пакеты из RPM Fusion. Репозитории не включаются автоматически.\n\nОтсутствуют: %s\n\nВыполните:\n\nsudo dnf install %s\n\nБез них ClutchBox будет использовать доступные кодеки.'
+  [atomic_text]=$'Система использует неизменяемый образ Fedora (Silverblue, Kinoite, Bazzite…). Установщик не может писать в /usr.\n\nИспользуйте AppImage или установите ClutchBox в Toolbox/Distrobox. Для системных зависимостей:\n\nsudo rpm-ostree install gstreamer1-plugins-ugly gstreamer1-libav\n\nЗатем перезагрузитесь.'
   [storage_title]="Буфер повтора"
   [storage_text]="Где хранить буфер последних секунд?"
   [storage_col]="Хранилище"
@@ -825,22 +829,60 @@ run_root() {
   die "$(t root_needed)"
 }
 
+distro_family() {
+  local file=${OS_RELEASE:-/etc/os-release} id= id_like=
+  if [ -r "$file" ]; then
+    id=$(sed -n 's/^ID=//p' "$file" 2>/dev/null | head -n1 | tr -d '"' | tr '[:upper:]' '[:lower:]')
+    id_like=$(sed -n 's/^ID_LIKE=//p' "$file" 2>/dev/null | head -n1 | tr -d '"' | tr '[:upper:]' '[:lower:]')
+  fi
+  case " $id $id_like " in
+    *debian*|*ubuntu*|*mint*|*pop*|*elementary*|*kali*|*raspbian*|*devuan*|*zorin*) printf 'debian' ;;
+    *fedora*|*rhel*|*centos*|*rocky*|*almalinux*|*nobara*|*bazzite*|*kinoite*|*silverblue*) printf 'fedora' ;;
+    *arch*|*manjaro*|*endeavouros*|*garuda*|*cachyos*|*artix*) printf 'arch' ;;
+    *suse*|*sles*) printf 'suse' ;;
+    *) printf 'unknown' ;;
+  esac
+}
+
 detect_pm() {
-  if command -v pacman >/dev/null 2>&1; then
-    PM=pacman
-  elif command -v apt-get >/dev/null 2>&1; then
-    PM=apt
-  elif command -v dnf >/dev/null 2>&1; then
-    PM=dnf
-  elif command -v zypper >/dev/null 2>&1; then
-    PM=zypper
-  else
+  local family
+  family=$(distro_family)
+  # Choose the native manager for the detected distribution before probing
+  # commands. Fedora can ship apt-rpm, so probing apt-get first would install
+  # Debian package names with apt and fail on every package.
+  case $family in
+    debian) command -v apt-get >/dev/null 2>&1 && PM=apt ;;
+    fedora) command -v dnf >/dev/null 2>&1 && PM=dnf ;;
+    arch) command -v pacman >/dev/null 2>&1 && PM=pacman ;;
+    suse) command -v zypper >/dev/null 2>&1 && PM=zypper ;;
+    *)
+      # Unknown distribution: probe, but never prefer apt on a non-Debian
+      # system because apt-rpm exists on some RPM distributions.
+      if command -v pacman >/dev/null 2>&1; then
+        PM=pacman
+      elif command -v dnf >/dev/null 2>&1; then
+        PM=dnf
+      elif command -v zypper >/dev/null 2>&1; then
+        PM=zypper
+      elif command -v apt-get >/dev/null 2>&1; then
+        PM=apt
+      fi
+      ;;
+  esac
+  if [ -z "${PM:-}" ]; then
     PM=none
     NO_DEPS=1
   fi
-  if [ -r /etc/os-release ]; then
+  # Fedora Silverblue, Kinoite, Bazzite and other immutable images expose a
+  # read-only /usr. The installer cannot write there and dnf cannot install
+  # packages into the base image.
+  if [ -e /run/ostree-booted ] || command -v rpm-ostree >/dev/null 2>&1; then
+    ATOMIC=1
+  fi
+  local osr=${OS_RELEASE:-/etc/os-release}
+  if [ -r "$osr" ]; then
     DISTRO=$(
-      . /etc/os-release 2>/dev/null
+      . "$osr" 2>/dev/null
       printf '%s' "${PRETTY_NAME:-${NAME:-Linux}}"
     )
   else
@@ -1696,6 +1738,9 @@ main() {
     return 0
   fi
   detect_pm
+  if [ "$ATOMIC" = 1 ]; then
+    die "$(t atomic_text)"
+  fi
   if [ "$PM" = none ] && [ "$ASSUME_YES" != 1 ]; then
     ui_warn "$(t unsupported)"
   fi

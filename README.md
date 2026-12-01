@@ -89,6 +89,22 @@ chmod +x ClutchBox-1.0.0-x86_64.AppImage
 The AppImage still uses the system WebKitGTK, GStreamer and PipeWire
 libraries, so those must be installed.
 
+### Distribution notes
+
+The installer reads `/etc/os-release` and uses the native package manager for
+the detected distribution, so a Fedora system that also has `apt-rpm` installed
+still uses `dnf`.
+
+- **Fedora**: `gstreamer1-plugins-ugly` and `gstreamer1-libav` (AAC and x264)
+  come from [RPM Fusion](https://rpmfusion.org/Configuration). The installer
+  never enables third-party repositories; it prints the exact `dnf install`
+  command when those packages are missing.
+- **Immutable Fedora** (Silverblue, Kinoite, Bazzite): `/usr` is read-only. Use
+  the AppImage or install ClutchBox inside a Toolbox/Distrobox; the installer
+  stops with an explanation instead of failing halfway.
+- **Unknown distribution**: run `./install.sh --dry-run` to see the detected
+  system and package manager before changing anything.
+
 ### From source
 
 The installer handles the build dependencies and Rust toolchain automatically.

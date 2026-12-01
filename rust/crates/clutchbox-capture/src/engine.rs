@@ -1268,9 +1268,8 @@ mod tests {
     fn high_gain_is_split_between_two_valid_volumes() {
         let branch = monitor_branch("game.monitor", 30.0);
         assert_eq!(branch.matches("volume name=").count(), 2);
-        for value in ["volume=5.623413"] {
-            assert_eq!(branch.matches(value).count(), 2, "{branch}");
-        }
+        let value = "volume=5.623413";
+        assert_eq!(branch.matches(value).count(), 2, "{branch}");
     }
     #[test]
     fn buffer_peak_reads_common_formats() {
@@ -1340,19 +1339,18 @@ mod tests {
         let frame = 16_666_667i64;
         let mut now = 0i64;
         let mut pts = 0i64;
-        let mut corr = 0i64;
         for _ in 0..120 {
             now += frame;
             pts += frame;
-            corr = correction.update(now, pts);
+            correction.update(now, pts);
         }
         let before = correction.corr_ns;
         now += 10_000_000_000;
-        corr = correction.update(now, pts);
+        correction.update(now, pts);
         for _ in 0..636 {
             now += 2_358_490;
             pts += frame;
-            corr = correction.update(now, pts);
+            correction.update(now, pts);
         }
         assert!(
             (correction.corr_ns - before).abs() < 5_000_000.0,
@@ -1362,9 +1360,9 @@ mod tests {
         for _ in 0..60 * 8 {
             now += frame;
             pts += frame;
-            corr = correction.update(now, pts);
+            correction.update(now, pts);
         }
-        let lag = pts + corr - now;
+        let lag = pts + correction.corr_ns.round() as i64 - now;
         assert!(
             (lag as f64 - VideoClockCorrection::TARGET_LAG_NS).abs() < 50_000_000.0,
             "el PLL no recuperó el desfase tras el tirón: lag={lag}"
