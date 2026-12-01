@@ -654,7 +654,6 @@ impl CaptureEngine {
         let mut restore_token = settings.restore_token.clone();
         let mut streams = Vec::new();
         let mut geometry = None;
-        let fps = settings.fps.max(1);
         let video_head = match settings.source {
             Source::Portal => {
                 let session = PortalSession::open(
@@ -671,9 +670,12 @@ impl CaptureEngine {
                 streams = session.stream().streams.clone();
                 geometry = session.geometry();
                 let fd: std::os::fd::OwnedFd = session.pipewire_fd()?.into();
+                // The ScreenCast node advertises a variable frame rate
+                // (0/1, up to the monitor refresh). Constraining the frame
+                // rate here makes negotiation fail, so the cap is applied
+                // after videorate instead.
                 let head = format!(
-                    "pipewiresrc path={} fd={} do-timestamp=true ! \
-                     video/x-raw,framerate={fps}/1 ! ",
+                    "pipewiresrc path={} fd={} do-timestamp=true ! ",
                     session.stream().node_id,
                     std::os::fd::AsRawFd::as_raw_fd(&fd)
                 );
