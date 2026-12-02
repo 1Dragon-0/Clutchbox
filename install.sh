@@ -847,17 +847,12 @@ distro_family() {
 detect_pm() {
   local family
   family=$(distro_family)
-  # Choose the native manager for the detected distribution before probing
-  # commands. Fedora can ship apt-rpm, so probing apt-get first would install
-  # Debian package names with apt and fail on every package.
   case $family in
     debian) command -v apt-get >/dev/null 2>&1 && PM=apt ;;
     fedora) command -v dnf >/dev/null 2>&1 && PM=dnf ;;
     arch) command -v pacman >/dev/null 2>&1 && PM=pacman ;;
     suse) command -v zypper >/dev/null 2>&1 && PM=zypper ;;
     *)
-      # Unknown distribution: probe, but never prefer apt on a non-Debian
-      # system because apt-rpm exists on some RPM distributions.
       if command -v pacman >/dev/null 2>&1; then
         PM=pacman
       elif command -v dnf >/dev/null 2>&1; then
@@ -873,9 +868,6 @@ detect_pm() {
     PM=none
     NO_DEPS=1
   fi
-  # Fedora Silverblue, Kinoite, Bazzite and other immutable images expose a
-  # read-only /usr. The installer cannot write there and dnf cannot install
-  # packages into the base image.
   if [ -e /run/ostree-booted ] || command -v rpm-ostree >/dev/null 2>&1; then
     ATOMIC=1
   fi
@@ -901,7 +893,7 @@ pkg_installed() {
       [ "$(dpkg-query -W -f='${Status}' "$package" 2>/dev/null)" = "install ok installed" ]
       ;;
     dnf|zypper)
-      rpm -q "$package" >/dev/null 2>&1
+      rpm -q --whatprovides "$package" >/dev/null 2>&1
       ;;
     *)
       return 1
@@ -964,12 +956,13 @@ compute_deps() {
       runtime=(
         libwebkit2gtk-4_1-0 gtk3 libayatana-appindicator3-1 gstreamer
         gstreamer-plugins-base gstreamer-plugins-good gstreamer-plugins-bad
-        gstreamer-plugins-ugly gstreamer-plugins-libav pipewire wireplumber
-        ffmpeg xdg-utils libnotify-tools xdg-desktop-portal python3 curl
+        gstreamer-plugins-ugly gstreamer-plugins-libav gstreamer-plugin-pipewire
+        pipewire wireplumber ffmpeg xdg-utils libnotify-tools xdg-desktop-portal
+        python3 curl
       )
       build=(
-        gcc gcc-c++ make pkg-config webkit2gtk-4.1-devel gtk3-devel
-        libayatana-appindicator3-devel librsvg-devel libXdo-devel
+        gcc gcc-c++ make pkgconf-pkg-config "pkgconfig(webkit2gtk-4.1)" gtk3-devel
+        libayatana-appindicator3-devel librsvg-devel xdotool-devel
         gstreamer-devel gstreamer-plugins-base-devel
       )
       ;;

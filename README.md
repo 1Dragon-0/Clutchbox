@@ -99,6 +99,11 @@ still uses `dnf`.
   come from [RPM Fusion](https://rpmfusion.org/Configuration). The installer
   never enables third-party repositories; it prints the exact `dnf install`
   command when those packages are missing.
+- **openSUSE**: the installer uses `zypper` with the OSS repository on Leap 16+
+  and Tumbleweed. For AAC and x264, the full codec builds come from
+  [Packman](https://en.opensuse.org/SDB:Installing_codecs_from_Packman_repositories);
+  the installer never enables Packman.
+- **Arch Linux**: the installer uses `pacman` and the official repositories.
 - **Immutable Fedora** (Silverblue, Kinoite, Bazzite): `/usr` is read-only. Use
   the AppImage or install ClutchBox inside a Toolbox/Distrobox; the installer
   stops with an explanation instead of failing halfway.

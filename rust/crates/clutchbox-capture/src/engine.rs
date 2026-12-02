@@ -670,10 +670,6 @@ impl CaptureEngine {
                 streams = session.stream().streams.clone();
                 geometry = session.geometry();
                 let fd: std::os::fd::OwnedFd = session.pipewire_fd()?.into();
-                // The ScreenCast node advertises a variable frame rate
-                // (0/1, up to the monitor refresh). Constraining the frame
-                // rate here makes negotiation fail, so the cap is applied
-                // after videorate instead.
                 let head = format!(
                     "pipewiresrc path={} fd={} do-timestamp=true ! ",
                     session.stream().node_id,

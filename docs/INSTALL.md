@@ -104,6 +104,9 @@ repositories and prints the exact command when those packages are missing:
 sudo dnf install gstreamer1-libav gstreamer1-plugins-ugly
 ```
 
+openSUSE users need Packman for the full AAC and x264 codec builds. The
+installer only uses the OSS repository.
+
 ## Build dependencies
 
 The installer installs these automatically when compiling. For a manual build:
@@ -136,6 +139,17 @@ sudo dnf install gcc gcc-c++ make pkgconf-pkg-config webkit2gtk4.1-devel \
   gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-good \
   gstreamer1-plugins-bad-free pipewire-gstreamer pipewire wireplumber \
   ffmpeg-free xdg-desktop-portal
+```
+
+### openSUSE Leap 16+ / Tumbleweed
+
+```sh
+sudo zypper install gcc gcc-c++ make pkgconf-pkg-config \
+  'pkgconfig(webkit2gtk-4.1)' gtk3-devel libayatana-appindicator3-devel \
+  librsvg-devel xdotool-devel gstreamer-devel gstreamer-plugins-base-devel \
+  gstreamer-plugins-good gstreamer-plugins-bad gstreamer-plugins-ugly \
+  gstreamer-plugins-libav gstreamer-plugin-pipewire pipewire wireplumber \
+  ffmpeg xdg-desktop-portal
 ```
 
 ## Build and install manually
