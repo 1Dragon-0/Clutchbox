@@ -44,10 +44,12 @@ Requires:       gstreamer1-plugins-base
 Requires:       gstreamer1-plugins-good
 Requires:       gstreamer1-plugins-bad-free
 Requires:       gstreamer1-libav
+Requires:       gstreamer1-plugins-ugly
 Requires:       pipewire-gstreamer
 Requires:       pipewire
 Requires:       ffmpeg-free
 Requires:       xdg-utils
+Requires:       xdg-desktop-portal
 Requires:       libnotify
 
 %description

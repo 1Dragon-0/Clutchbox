@@ -29,7 +29,7 @@ Priority: optional
 Architecture: $arch
 Maintainer: 1Dragon-0 <1Dragon-0@users.noreply.github.com>
 Homepage: https://github.com/1Dragon-0/clutchbox
-Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libayatana-appindicator3-1, libgstreamer1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libav, gstreamer1.0-pipewire, pipewire, ffmpeg, xdg-utils, libnotify-bin
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libayatana-appindicator3-1, libgstreamer1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libav, gstreamer1.0-pipewire, pipewire, ffmpeg, xdg-utils, libnotify-bin, xdg-desktop-portal
 Description: Replay buffer and game clips for Linux
  ClutchBox keeps the last 60 seconds of the screen and audio in a ring buffer
  and saves a clip when requested. It uses the PipeWire ScreenCast portal,
