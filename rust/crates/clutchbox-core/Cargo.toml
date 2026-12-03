@@ -20,6 +20,7 @@ globset.workspace = true
 chrono.workspace = true
 libc.workspace = true
 ureq.workspace = true
+zbus = "5"
 wayland-client.workspace = true
 wayland-protocols-wlr.workspace = true
 wayland-protocols-plasma.workspace = true

@@ -1149,6 +1149,15 @@ function renderSettings(snap) {
   const behavior = config.behavior;
   const mode = behavior.buffer_mode || "always";
   const backend = snap.status.window_backend || "—";
+  const hotkeys = snap.hotkeys || {};
+  const hotkeyBackend = hotkeys.backend || "unavailable";
+  const hotkeyBackendLabel =
+    {
+      hyprland: t("settings.hotkeysBackendHyprland"),
+      portal: t("settings.hotkeysBackendPortal"),
+      unavailable: t("settings.hotkeysBackendUnavailable"),
+      starting: t("settings.hotkeysBackendStarting"),
+    }[hotkeyBackend] || hotkeyBackend;
   const detectWarning =
     mode === "auto" && backend === "ninguno"
       ? t("settings.detectionWarning")
@@ -1328,7 +1337,7 @@ function renderSettings(snap) {
       <section class="card settings-card">
         <h3>${t("settings.integration")}</h3>
         <div class="kv-list">
-          <div class="kv"><span>${t("settings.hotkeysRow")}</span><span>Hyprland (hypr-user.lua)</span></div>
+          <div class="kv"><span>${t("settings.hotkeysRow")}</span><span>${escapeHtml(hotkeyBackendLabel)}</span></div>
           <div class="kv"><span>${t("settings.tray")}</span><span>StatusNotifier</span></div>
           <div class="kv"><span>${t("settings.closeToTray")}</span><span>${behavior.close_to_tray ? t("settings.yes") : t("settings.no")}</span></div>
           <div class="kv"><span>${t("settings.notifications")}</span><span>${behavior.notify ? t("settings.yes") : t("settings.no")}</span></div>
@@ -1510,7 +1519,9 @@ function renderSettings(snap) {
       };
       const result = await invoke("save_settings", { patch });
       state.settingsDirty = false;
-      if (result && result.picker) {
+      if (result && result.hotkeys_error) {
+        toast(result.hotkeys_error, "error");
+      } else if (result && result.picker) {
         toast(t("toast.settingsSavedPicker"));
       } else {
         toast(t("toast.settingsSaved"));

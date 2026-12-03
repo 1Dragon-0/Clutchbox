@@ -4,6 +4,7 @@ use crate::ipc::{Action, Request, Response, MAX_MESSAGE};
 use crate::library::Library;
 use crate::paths;
 use crate::recorder::Recorder;
+use crate::shortcuts::{ShortcutAction, Shortcuts};
 use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::json;
@@ -20,6 +21,7 @@ struct State {
     config: Config,
     recorder: Recorder,
     library: Library,
+    shortcuts: Option<Shortcuts>,
 }
 impl State {
     fn new() -> Result<Self> {
@@ -30,6 +32,7 @@ impl State {
             config,
             recorder,
             library,
+            shortcuts: None,
         })
     }
 }
@@ -195,6 +198,13 @@ fn handle_request(state: &mut State, request: Request) -> Response {
         Request::List { limit } => to_response(state.library.list(limit)),
         Request::Scan => handle_scan(state),
         Request::Monitors => Response::ok(monitors_value()),
+        Request::Hotkeys => to_response(Ok::<_, anyhow::Error>(
+            state
+                .shortcuts
+                .as_ref()
+                .map(Shortcuts::status)
+                .unwrap_or_default(),
+        )),
         Request::UpdateConfig { patch } => handle_update_config(state, *patch),
         Request::ResetCapture => handle_reset_capture(state),
         Request::Trim {
@@ -221,6 +231,26 @@ fn handle_request(state: &mut State, request: Request) -> Response {
         Request::Quit => Response::ok("adios"),
     }
 }
+fn spawn_shortcut_action(state: Arc<Mutex<State>>, action: ShortcutAction) {
+    thread::spawn(move || {
+        let guard = state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let response = match action {
+            ShortcutAction::Clip => handle_clip(&guard, None, true),
+            ShortcutAction::Record => handle_record(&guard, Action::Toggle),
+            ShortcutAction::Buffer => handle_buffer(&guard, Action::Toggle),
+        };
+        if !response.ok {
+            log_daemon(&format!(
+                "atajo {}: {}",
+                action.id(),
+                response.error.unwrap_or_default()
+            ));
+        }
+    });
+}
+
 fn monitors_value() -> serde_json::Value {
     let monitors = crate::monitors::list();
     json!(
@@ -254,9 +284,18 @@ fn handle_update_config(state: &mut State, patch: crate::config::ConfigPatch) ->
     } else {
         0
     };
+    let hotkeys_error = if patch.hotkeys.is_some() {
+        state
+            .shortcuts
+            .as_ref()
+            .and_then(|shortcuts| shortcuts.apply(&state.config.hotkeys).err())
+            .map(|error| format!("{error:#}"))
+    } else {
+        None
+    };
     Response::ok(json!(
         { "saved" : true, "restart" : patch.touches_capture(), "picker" :
-        needs_picker, "gains" : hot_gains, }
+        needs_picker, "gains" : hot_gains, "hotkeys_error" : hotkeys_error, }
     ))
 }
 fn handle_reset_capture(state: &mut State) -> Response {
@@ -332,6 +371,29 @@ fn handle_stream(stream: UnixStream, state: Arc<Mutex<State>>) {
         return;
     }
     let (response, quit) = match serde_json::from_str::<Request>(line.trim()) {
+        Ok(Request::Share {
+            path,
+            service,
+            expiry_hours,
+        }) => {
+            let prepared = {
+                let guard = state
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                resolve_in_library(&guard, &path).map(|device| {
+                    let service = service.unwrap_or_else(|| guard.config.share.service.clone());
+                    let expiry = expiry_hours.unwrap_or(guard.config.share.expiry_hours);
+                    (device, service, expiry)
+                })
+            };
+            match prepared {
+                Ok((device, service, expiry)) => (
+                    to_response(crate::share::share(&device, &service, expiry)),
+                    false,
+                ),
+                Err(error) => (Response::err(format!("{error:#}")), false),
+            }
+        }
         Ok(request) => {
             let quit = matches!(request, Request::Quit);
             let mut guard = state
@@ -344,6 +406,11 @@ fn handle_stream(stream: UnixStream, state: Arc<Mutex<State>>) {
     let _ = write_response(stream, &response);
     if quit {
         SHUTTING_DOWN.store(true, Ordering::SeqCst);
+        if let Ok(guard) = state.lock() {
+            if let Some(shortcuts) = &guard.shortcuts {
+                shortcuts.shutdown();
+            }
+        }
         crate::capture::stop();
         let _ = fs::remove_file(paths::ipc_socket());
         std::process::exit(0);
@@ -848,6 +915,13 @@ pub fn run() -> Result<()> {
         .with_context(|| format!("escuchando en {}", socket.display()))?;
     fs::set_permissions(&socket, fs::Permissions::from_mode(0o600))?;
     let state = Arc::new(Mutex::new(State::new()?));
+    let shortcuts = {
+        let state = Arc::clone(&state);
+        Shortcuts::start(move |action| spawn_shortcut_action(Arc::clone(&state), action))
+    };
+    if let Ok(mut guard) = state.lock() {
+        guard.shortcuts = Some(shortcuts);
+    }
     spawn_watcher(Arc::clone(&state));
     {
         let state = Arc::clone(&state);

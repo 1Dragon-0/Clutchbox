@@ -31,6 +31,7 @@ pub enum Request {
     },
     Scan,
     Monitors,
+    Hotkeys,
     UpdateConfig {
         patch: Box<crate::config::ConfigPatch>,
     },

@@ -21,7 +21,7 @@ same directory as the current executable or from `PATH`.
 | Crate | Contents |
 |---|---|
 | `clutchbox-capture` | GStreamer engine, PipeWire portal session, ring buffer, MP4 writer |
-| `clutchbox-core` | Config, IPC, daemon, library, recorder supervisor, game/window detection, audio, trim, share |
+| `clutchbox-core` | Config, IPC, daemon, library, recorder supervisor, game/window detection, audio, trim, share, GlobalShortcuts |
 | `clutchbox-cli` | `clutchbox` command-line interface |
 | `clutchbox-daemon` | Thin `main` around `clutchbox_core::daemon::run` |
 | `clutchbox-ui` | Tauri application, tray menu and web UI |

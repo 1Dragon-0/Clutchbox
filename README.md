@@ -155,15 +155,17 @@ your localized folder).
 
 ### Hotkeys
 
-The hotkeys in Settings are reference text: on Hyprland the real binds live in
-your compositor configuration. Example (`~/.config/hypr/hypr-user.lua` or your
-`hyprland.conf`):
+The hotkeys in **Settings** are real. ClutchBox registers them through the
+system **GlobalShortcuts** portal, so the same mechanism works on Hyprland,
+KDE, GNOME and other Wayland desktops.
 
-```ini
-bind = SUPER ALT, F8,  exec, clutchbox clip
-bind = SUPER ALT, F9,  exec, clutchbox record toggle
-bind = SUPER ALT, F10, exec, clutchbox buffer toggle
-```
+- On Hyprland, ClutchBox binds the configured keys at runtime with `hyprctl`
+  and does not edit your compositor files. Use the `SUPER + ALT + F8` format.
+- On KDE, GNOME and other desktops, the portal asks you to confirm the keys the
+  first time and stores them in the desktop settings.
+
+Save the settings to apply a new key. `clutchbox hotkeys` shows the active
+backend and triggers.
 
 ## CLI
 

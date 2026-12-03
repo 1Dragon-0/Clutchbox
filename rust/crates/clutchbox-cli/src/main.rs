@@ -74,6 +74,7 @@ enum Commands {
     Ping,
     Window,
     Monitors,
+    Hotkeys,
     Audio,
     AudioTest {
         id: String,
@@ -193,6 +194,7 @@ fn run() -> Result<()> {
         },
         Commands::Ping => Request::Ping,
         Commands::Monitors => Request::Monitors,
+        Commands::Hotkeys => Request::Hotkeys,
         Commands::ResetCapture => Request::ResetCapture,
         Commands::Open { page } => Request::Open { page },
         Commands::Window => unreachable!(),
@@ -491,6 +493,27 @@ fn print_human(request: &Request, data: &serde_json::Value) -> Result<()> {
                             format!("  [{marks}]")
                         }
                     );
+                }
+            }
+        }
+        Request::Hotkeys => {
+            let backend = data
+                .get("backend")
+                .and_then(|value| value.as_str())
+                .unwrap_or("desconocido");
+            println!("Backend: {backend}");
+            if let Some(detail) = data.get("detail").and_then(|value| value.as_str()) {
+                if !detail.is_empty() {
+                    println!("Estado:  {detail}");
+                }
+            }
+            if let Some(hotkeys) = data.get("hotkeys") {
+                for (label, key) in [("Clip", "clip"), ("Grabar", "record"), ("Buffer", "buffer")] {
+                    let value = hotkeys
+                        .get(key)
+                        .and_then(|value| value.as_str())
+                        .unwrap_or("—");
+                    println!("{label:<8} {value}");
                 }
             }
         }

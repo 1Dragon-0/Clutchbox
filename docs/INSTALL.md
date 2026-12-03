@@ -211,14 +211,14 @@ exec-once = clutchbox --background
 
 ## Hotkeys
 
-The values in **Settings → Hotkeys** are reference text. On Hyprland, bind the
-CLI commands yourself:
+The values in **Settings → Hotkeys** are applied through the system
+**GlobalShortcuts** portal. On Hyprland, ClutchBox creates the binds at runtime
+with `hyprctl`; on KDE, GNOME and other desktops, the portal asks you to confirm
+the keys and stores them in the desktop settings.
 
-```ini
-bind = SUPER ALT, F8,  exec, clutchbox clip
-bind = SUPER ALT, F9,  exec, clutchbox record toggle
-bind = SUPER ALT, F10, exec, clutchbox buffer toggle
-```
+Save the settings to apply a new key, and run `clutchbox hotkeys` to check the
+active backend. If the portal is unavailable, install `xdg-desktop-portal` and
+the portal for your desktop (for example `xdg-desktop-portal-hyprland`).
 
 ## Troubleshooting
 

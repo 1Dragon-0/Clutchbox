@@ -41,6 +41,7 @@ struct Snapshot {
     paths: PathsInfo,
     monitors: Value,
     audio: Vec<clutchbox_core::audio::AudioSource>,
+    hotkeys: Value,
 }
 fn call(request: Request) -> Result<Value, String> {
     ipc::ensure_daemon().map_err(|error| format!("{error:#}"))?;
@@ -93,6 +94,7 @@ fn snapshot() -> Result<Snapshot, String> {
     let config = Config::load();
     let monitors = call(Request::Monitors).unwrap_or(Value::Null);
     let audio = clutchbox_core::audio::sources();
+    let hotkeys = call(Request::Hotkeys).unwrap_or(Value::Null);
     Ok(Snapshot {
         status,
         clips,
@@ -110,6 +112,7 @@ fn snapshot() -> Result<Snapshot, String> {
         config,
         monitors,
         audio,
+        hotkeys,
     })
 }
 #[tauri::command]
@@ -276,12 +279,20 @@ fn rename_clip(path: String, name: String) -> Result<Clip, String> {
     })?)
 }
 #[tauri::command]
-fn share_clip(path: String, service: Option<String>, expiry: Option<u32>) -> Result<Value, String> {
-    call(Request::Share {
-        path,
-        service,
-        expiry_hours: expiry,
+async fn share_clip(
+    path: String,
+    service: Option<String>,
+    expiry: Option<u32>,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        call(Request::Share {
+            path,
+            service,
+            expiry_hours: expiry,
+        })
     })
+    .await
+    .map_err(|error| format!("la subida se interrumpió: {error}"))?
 }
 #[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
@@ -412,7 +423,14 @@ fn save_settings(patch: ConfigPatch) -> Result<Value, String> {
         .get("picker")
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
-    Ok(serde_json::json!({ "config" : Config::load(), "picker" : picker }))
+    let hotkeys_error = data
+        .get("hotkeys_error")
+        .and_then(|value| value.as_str())
+        .map(str::to_string);
+    Ok(
+        serde_json::json!({ "config" : Config::load(), "picker" : picker,
+    "hotkeys_error" : hotkeys_error }),
+    )
 }
 #[tauri::command]
 fn reset_capture() -> Result<Value, String> {

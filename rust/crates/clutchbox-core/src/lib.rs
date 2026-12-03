@@ -12,6 +12,7 @@ pub mod notify;
 pub mod paths;
 pub mod recorder;
 pub mod share;
+pub mod shortcuts;
 pub mod trim;
 pub mod window;
 pub use config::Config;
