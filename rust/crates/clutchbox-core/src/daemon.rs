@@ -652,6 +652,7 @@ fn spawn_watcher(state: Arc<Mutex<State>>) {
         let mut previous_monitor = Config::load().capture.monitor;
         let mut last_seen = Instant::now();
         let mut last_audio_revive: Option<Instant> = None;
+        let mut revive_cooldown = Duration::from_secs(300);
         let mut last_audio_watch: Option<Instant> = None;
         let mut playing_since: Option<Instant> = None;
         loop {
@@ -746,91 +747,72 @@ fn spawn_watcher(state: Arc<Mutex<State>>) {
                     if !playing.is_empty() {
                         let silence = |seconds: f64| seconds.min(playing_seconds);
                         let silent_monitor = activity.iter().find(|item| {
-                            silence(item.silent_seconds) >= 25.0
+                            item.device != crate::capture::MIX_ACTIVITY_KEY
+                                && silence(item.silent_seconds) >= 25.0
                                 && playing
                                     .iter()
                                     .any(|name| monitor_matches_sink(&item.device, name))
                         });
-                        let mix_silent = activity
-                            .iter()
-                            .find(|item| item.device == crate::capture::MIX_ACTIVITY_KEY)
-                            .is_some_and(|item| silence(item.silent_seconds) >= 25.0);
-                        if (silent_monitor.is_some() || mix_silent)
-                            && last_audio_revive
-                                .is_none_or(|at| at.elapsed() >= Duration::from_secs(300))
-                        {
-                            let restored = silent_monitor
-                                .map(|item| restore_capture_stream(&item.device))
-                                .unwrap_or(false);
-                            if restored {
-                                log_daemon(
-                                    "watcher: la captura del monitor estaba muteada o a volumen 0; restaurada",
-                                );
-                            } else {
-                                let has_signal = match silent_monitor {
-                                    Some(item) => monitor_has_signal(&item.device).unwrap_or(true),
-                                    None => playing
-                                        .iter()
-                                        .any(|sink| monitor_has_signal(sink).unwrap_or(true)),
-                                };
-                                let fresh = crate::capture::audio_activity();
-                                let recovered = match silent_monitor {
-                                    Some(item) => fresh
+                        if let Some(item) = silent_monitor {
+                            let engine_age = crate::capture::engine_age_seconds().unwrap_or(0.0);
+                            if engine_age >= 60.0
+                                && last_audio_revive
+                                    .is_none_or(|at| at.elapsed() >= revive_cooldown)
+                            {
+                                let restored = restore_capture_stream(&item.device);
+                                if restored {
+                                    log_daemon(
+                                        "watcher: la captura del monitor estaba muteada o a volumen 0; restaurada",
+                                    );
+                                } else {
+                                    let has_signal =
+                                        monitor_has_signal(&item.device).unwrap_or(true);
+                                    let fresh = crate::capture::audio_activity();
+                                    let recovered = fresh
                                         .iter()
                                         .find(|fresh| fresh.device == item.device)
-                                        .is_some_and(|fresh| fresh.silent_seconds < 25.0),
-                                    None => fresh
-                                        .iter()
-                                        .find(|fresh| {
-                                            fresh.device == crate::capture::MIX_ACTIVITY_KEY
-                                        })
-                                        .is_some_and(|fresh| fresh.silent_seconds < 25.0),
-                                };
-                                if has_signal && recovered {
-                                    log_daemon(
-                                        "watcher: la rama recibió señal durante el sondeo; no se reinicia",
-                                    );
-                                } else if has_signal {
-                                    let detail = match silent_monitor {
-                                        Some(item) if item.buffers == 0 => {
+                                        .is_some_and(|fresh| fresh.silent_seconds < 25.0);
+                                    if has_signal && recovered {
+                                        log_daemon(
+                                            "watcher: la rama recibió señal durante el sondeo; no se reinicia",
+                                        );
+                                    } else if has_signal {
+                                        let detail = if item.buffers == 0 {
                                             format!(
                                                 "el monitor \"{}\" no entrega buffers desde hace {:.0} s",
-                                                item.device, silence(item.silent_seconds)
+                                                item.device,
+                                                silence(item.silent_seconds)
                                             )
-                                        }
-                                        Some(item) => {
+                                        } else {
                                             format!(
                                                 "el monitor \"{}\" lleva {:.0} s en ceros ({} buffers)",
-                                                item.device, silence(item.silent_seconds), item.buffers
+                                                item.device,
+                                                silence(item.silent_seconds),
+                                                item.buffers
                                             )
+                                        };
+                                        log_daemon(&format!(
+                                            "watcher: {detail} con sonido activo; reiniciando el motor"
+                                        ));
+                                        crate::capture::stop();
+                                        match recorder.start_buffer() {
+                                            Ok(()) => {
+                                                log_daemon(
+                                                    "watcher: motor reiniciado para recuperar el audio del monitor",
+                                                );
+                                                revive_cooldown = Duration::from_secs(300);
+                                            }
+                                            Err(error) => {
+                                                log_daemon(&format!(
+                                                    "watcher: no se pudo reiniciar el motor: {error:#}; \
+                                                     reintentando en 60 s"
+                                                ));
+                                                revive_cooldown = Duration::from_secs(60);
+                                            }
                                         }
-                                        None => {
-                                            format!(
-                                                "la salida del mezclador lleva {:.0} s en ceros",
-                                                playing_seconds
-                                            )
-                                        }
-                                    };
-                                    log_daemon(&format!(
-                                        "watcher: {detail} con sonido activo; reiniciando el motor"
-                                    ));
-                                    crate::capture::stop();
-                                    match recorder.start_buffer() {
-                                        Ok(()) => {
-                                            log_daemon(
-                                                "watcher: motor reiniciado para recuperar el audio del monitor",
-                                            )
-                                        }
-                                        Err(error) => {
-                                            log_daemon(
-                                                &format!(
-                                                    "watcher: no se pudo reiniciar el motor: {error:#}"
-                                                ),
-                                            )
-                                        }
+                                        last_audio_revive = Some(Instant::now());
+                                        playing_since = None;
                                     }
-                                    last_audio_revive = Some(Instant::now());
-                                    playing_since = None;
                                 }
                             }
                         }

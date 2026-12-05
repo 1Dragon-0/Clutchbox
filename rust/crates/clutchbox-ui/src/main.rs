@@ -706,7 +706,9 @@ fn main() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 if Config::load().behavior.close_to_tray {
-                    let _ = window.hide();
+                    // Destruir la ventana libera el WebView; se recrea al abrir
+                    // desde la bandeja con show_main(), evitando la fuga de memoria.
+                    let _ = window.destroy();
                 } else {
                     quit_app_fully(window.app_handle());
                 }

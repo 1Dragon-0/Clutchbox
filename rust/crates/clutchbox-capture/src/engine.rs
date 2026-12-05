@@ -8,10 +8,10 @@ use gstreamer_app::AppSink;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 #[derive(Debug, Clone, PartialEq)]
 pub enum Source {
     Portal,
@@ -256,17 +256,23 @@ fn db_to_linear(db: f64) -> f64 {
     10f64.powf(db.clamp(-60.0, 30.0) / 20.0).clamp(0.0, 10.0)
 }
 const AUDIO_MIX_LATENCY: u64 = 250_000_000;
+static AUDIO_SRC_COUNTER: AtomicU64 = AtomicU64::new(0);
+fn audio_source_name() -> String {
+    format!("asrc{}", AUDIO_SRC_COUNTER.fetch_add(1, Ordering::Relaxed))
+}
 fn pulse_src(device: &str) -> String {
     format!(
-        "pulsesrc device=\"{device}\" do-timestamp=true \
-         buffer-time=400000 latency-time=20000"
+        "pulsesrc name={} device=\"{device}\" do-timestamp=true \
+         buffer-time=400000 latency-time=20000",
+        audio_source_name()
     )
 }
 fn pipewire_monitor(sink: &str) -> String {
     let sink = sink.strip_suffix(".monitor").unwrap_or(sink);
     format!(
-        "pipewiresrc target-object=\"{sink}\" \
-         stream-properties=\"props,stream.capture.sink=true\""
+        "pipewiresrc name={} target-object=\"{sink}\" \
+         stream-properties=\"props,stream.capture.sink=true\"",
+        audio_source_name()
     )
 }
 fn pipewire_default_monitor() -> String {
@@ -287,10 +293,13 @@ fn audio_src(device: &str) -> String {
         return pulse_src(device);
     }
     match device {
-        "@DEFAULT_SOURCE@" => "pipewiresrc".to_string(),
+        "@DEFAULT_SOURCE@" => format!("pipewiresrc name={}", audio_source_name()),
         "@DEFAULT_MONITOR@" => pipewire_default_monitor(),
         _ if device.ends_with(".monitor") => pipewire_monitor(device),
-        _ => format!("pipewiresrc target-object=\"{device}\""),
+        _ => format!(
+            "pipewiresrc name={} target-object=\"{device}\"",
+            audio_source_name()
+        ),
     }
 }
 const SIGNAL_THRESHOLD: f32 = 1.8e-4;
@@ -491,8 +500,8 @@ fn boost_audio_threads() {
             continue;
         };
         let name = name.trim();
-        let audio = name.starts_with("pulsesrc")
-            || name.starts_with("pipewiresrc")
+        let audio = name.starts_with("asrc")
+            || name.starts_with("pulsesrc")
             || name.starts_with("amix")
             || name.starts_with("audiomixer")
             || name.starts_with("audiosrc")
@@ -514,34 +523,47 @@ fn boost_audio_threads() {
         }
     }
 }
+fn input_branch(input: &AudioInputSetting) -> String {
+    if input.id.ends_with(".monitor") {
+        monitor_branch(&input.id, input.gain_db)
+    } else {
+        mic_branch(&input.id, input.gain_db)
+    }
+}
+fn mixer_branch(branches: Vec<String>, tail: &str) -> String {
+    if branches.len() == 1 {
+        return format!("{} ! {tail}", branches[0]);
+    }
+    let mut branch = format!(
+        "audiomixer name=amix latency={AUDIO_MIX_LATENCY} ignore-inactive-pads=true ! {tail}"
+    );
+    for input in branches {
+        branch.push_str(&format!(
+            "\n{input} ! queue max-size-buffers=0 max-size-time=200000000 max-size-bytes=0 ! amix."
+        ));
+    }
+    branch
+}
 fn mix_inputs(inputs: &[&AudioInputSetting], tail: &str) -> String {
-    let mut branch = format!("audiomixer name=amix latency={AUDIO_MIX_LATENCY} ! {tail}");
+    let mut branches = Vec::with_capacity(inputs.len());
     for input in inputs {
         eprintln!(
             "clutchbox-capture: audio entrada \"{}\" {:+.1} dB",
             input.id, input.gain_db
         );
-        let source = if input.id.ends_with(".monitor") {
-            monitor_branch(&input.id, input.gain_db)
-        } else {
-            mic_branch(&input.id, input.gain_db)
-        };
-        branch.push_str(&format!("\n{source} ! amix."));
+        branches.push(input_branch(input));
     }
-    branch
+    mixer_branch(branches, tail)
 }
 fn mix_branch(desktop: &[String], mic: Option<&str>, tail: &str) -> String {
-    let mut branch = format!("audiomixer name=amix latency={AUDIO_MIX_LATENCY} ! {tail}");
-    for device in desktop {
-        branch.push_str(&format!("\n{} ! amix.", monitor_branch(device, 0.0)));
-    }
+    let mut branches: Vec<String> = desktop
+        .iter()
+        .map(|device| monitor_branch(device, 0.0))
+        .collect();
     if let Some(mic) = mic {
-        branch.push_str(&format!(
-            "\n{} ! amix.",
-            mic_branch(mic, PRESET_MIC_GAIN_DB)
-        ));
+        branches.push(mic_branch(mic, PRESET_MIC_GAIN_DB));
     }
-    branch
+    mixer_branch(branches, tail)
 }
 fn all_source_names() -> Option<Vec<String>> {
     let output = Command::new("timeout")
@@ -589,17 +611,39 @@ fn parse_monitor_sources(text: &str) -> Vec<String> {
         .map(str::to_string)
         .collect()
 }
-fn video_tail(settings: &CaptureSettings, encoder: &str) -> String {
+fn effective_resolution(
+    requested: Option<(u32, u32)>,
+    source: Option<(u32, u32)>,
+) -> Option<(u32, u32)> {
+    let even = |value: u32| (value / 2) * 2;
+    let (width, height) = requested?;
+    let (width, height) = (even(width.max(2)), even(height.max(2)));
+    match source {
+        Some((source_width, source_height)) if source_width >= 2 && source_height >= 2 => {
+            let (source_width, source_height) = (even(source_width), even(source_height));
+            Some((width.min(source_width), height.min(source_height)))
+        }
+        _ => Some((width, height)),
+    }
+}
+fn video_tail(
+    settings: &CaptureSettings,
+    encoder: &str,
+    source_size: Option<(u32, u32)>,
+) -> String {
     let fps = settings.fps.max(1);
     let mut tail = String::new();
     tail.push_str("videoconvert ! videorate ! ");
-    match settings.resolution {
+    match effective_resolution(settings.resolution, source_size) {
+        Some((width, height)) if source_size != Some((width, height)) => {
+            tail.push_str(&format!(
+                "videoscale ! video/x-raw,width={width},height={height},format=NV12,framerate={fps}/1 ! "
+            ))
+        }
         Some((width, height)) => {
-            tail.push_str(
-                &format!(
-                    "videoscale ! video/x-raw,width={width},height={height},format=NV12,framerate={fps}/1 ! "
-                ),
-            )
+            tail.push_str(&format!(
+                "video/x-raw,width={width},height={height},format=NV12,framerate={fps}/1 ! "
+            ))
         }
         None => tail.push_str(&format!("video/x-raw,format=NV12,framerate={fps}/1 ! ")),
     }
@@ -671,7 +715,7 @@ impl CaptureEngine {
                 geometry = session.geometry();
                 let fd: std::os::fd::OwnedFd = session.pipewire_fd()?.into();
                 let head = format!(
-                    "pipewiresrc path={} fd={} do-timestamp=true ! ",
+                    "pipewiresrc name=vsrc path={} fd={} do-timestamp=true ! ",
                     session.stream().node_id,
                     std::os::fd::AsRawFd::as_raw_fd(&fd)
                 );
@@ -708,6 +752,10 @@ impl CaptureEngine {
                 "x264"
             } else {
                 encoder
+            },
+            match settings.source {
+                Source::Test => Some((1280, 720)),
+                Source::Portal => geometry.as_ref().and_then(|geometry| geometry.size),
             },
         );
         let description = match audio {
@@ -895,6 +943,9 @@ impl CaptureEngine {
     pub fn buffered_seconds(&self) -> f64 {
         self.ring.lock().unwrap().buffered_seconds()
     }
+    pub fn age_seconds(&self) -> f64 {
+        self.started.elapsed().as_secs_f64()
+    }
     pub fn restore_token(&self) -> Option<String> {
         self.restore_token.clone()
     }
@@ -940,11 +991,18 @@ impl CaptureEngine {
         found
     }
     pub fn save_clip(&self, seconds: Option<u32>, path: &Path) -> Result<PathBuf> {
+        let age = self.started.elapsed();
+        if age < Duration::from_secs(3) {
+            anyhow::bail!(
+                "el motor aún se está asentando ({:.1} s); espera un momento y vuelve a intentarlo",
+                age.as_secs_f64()
+            );
+        }
         let (snapshot, window) = {
             let ring = self.ring.lock().unwrap();
             (ring.snapshot(seconds), ring.window_seconds())
         };
-        log_clip_diagnostics(&snapshot, window, self.started.elapsed());
+        log_clip_diagnostics(&snapshot, window, age);
         write_snapshot(&snapshot, path)
     }
     pub fn start_recording(&self, path: &Path) -> Result<()> {
@@ -1154,10 +1212,33 @@ fn log_clip_diagnostics(snapshot: &Snapshot, window: f64, engine_age: std::time:
         snapshot.audio.iter().map(|packet| packet.pts()),
         gst::ClockTime::from_mseconds(50),
     );
+    let audio_total = snapshot.audio.len();
+    let audio_silent = snapshot
+        .audio
+        .iter()
+        .filter(|packet| packet.size() <= 10)
+        .count();
+    let mut silent_run = 0usize;
+    let mut max_silent_run = 0usize;
+    for packet in &snapshot.audio {
+        if packet.size() <= 10 {
+            silent_run += 1;
+            max_silent_run = max_silent_run.max(silent_run);
+        } else {
+            silent_run = 0;
+        }
+    }
+    let silent_pct = if audio_total == 0 {
+        0.0
+    } else {
+        100.0 * audio_silent as f64 / audio_total as f64
+    };
+    let max_silent_s = max_silent_run as f64 * 1024.0 / 48000.0;
     eprintln!(
         "clutchbox-capture: clip diag ventana={window:.1}s motor={:.1}s \
          video={} paquetes {fps:.2}fps huecos={} max={:.0}ms@{:.2}s \
-         audio={} paquetes huecos={} max={:.0}ms@{:.2}s",
+         audio={} paquetes huecos={} max={:.0}ms@{:.2}s \
+         silencio={audio_silent}/{audio_total} ({silent_pct:.1}%) run={max_silent_s:.2}s",
         engine_age.as_secs_f64(),
         video.packets,
         video.gaps,
@@ -1305,12 +1386,66 @@ mod tests {
     }
     #[test]
     fn audio_mix_gives_slack_to_late_sources() {
-        let branch = mix_branch(&["a.monitor".into()], None, "appsink");
-        assert!(branch.contains("audiomixer name=amix latency=250000000"));
-        assert!(branch.contains("pipewiresrc target-object=\"a\""));
-        assert!(branch.contains("stream.capture.sink=true"));
+        let single = mix_branch(&["a.monitor".into()], None, "appsink");
+        assert!(!single.contains("audiomixer"));
+        assert!(single.contains("pipewiresrc name=asrc"));
+        assert!(single.contains("target-object=\"a\""));
+        assert!(single.contains("stream.capture.sink=true"));
+
+        let mixed = mix_branch(&["a.monitor".into(), "b.monitor".into()], None, "appsink");
+        assert!(mixed.contains("audiomixer name=amix latency=250000000 ignore-inactive-pads=true"));
+        assert!(mixed.contains("! queue max-size-buffers=0 max-size-time=200000000"));
+        assert!(mixed.contains("pipewiresrc name=asrc"));
         assert!(pulse_src("a.monitor").contains("buffer-time=400000"));
         assert!(pulse_src("a.monitor").contains("latency-time=20000"));
+    }
+    #[test]
+    fn single_input_skips_the_mixer() {
+        let input = AudioInputSetting {
+            id: "a.monitor".into(),
+            gain_db: -6.0,
+        };
+        let branch = mix_inputs(&[&input], "appsink");
+        assert!(!branch.contains("audiomixer"), "{branch}");
+        assert!(branch.contains("target-object=\"a\""), "{branch}");
+        assert!(branch.contains("! appsink"), "{branch}");
+
+        let mic = AudioInputSetting {
+            id: "mic".into(),
+            gain_db: 0.0,
+        };
+        let mixed = mix_inputs(&[&input, &mic], "appsink");
+        assert!(mixed.contains("audiomixer name=amix"), "{mixed}");
+        assert_eq!(mixed.matches("! amix.").count(), 2, "{mixed}");
+    }
+    #[test]
+    fn resolution_never_scales_above_the_source() {
+        assert_eq!(
+            effective_resolution(Some((3840, 2160)), Some((1920, 1080))),
+            Some((1920, 1080))
+        );
+        assert_eq!(
+            effective_resolution(Some((1280, 720)), Some((1920, 1080))),
+            Some((1280, 720))
+        );
+        assert_eq!(effective_resolution(None, Some((1920, 1080))), None);
+        assert_eq!(
+            effective_resolution(Some((1921, 1081)), Some((1920, 1080))),
+            Some((1920, 1080))
+        );
+        assert_eq!(
+            effective_resolution(Some((1921, 1081)), None),
+            Some((1920, 1080))
+        );
+    }
+    #[test]
+    fn video_tail_skips_videoscale_at_native_size() {
+        let mut settings = CaptureSettings::default();
+        settings.resolution = Some((1920, 1080));
+        let native = video_tail(&settings, "vaapi", Some((1920, 1080)));
+        assert!(!native.contains("videoscale"), "{native}");
+        let scaled = video_tail(&settings, "vaapi", Some((2560, 1440)));
+        assert!(scaled.contains("videoscale"), "{scaled}");
     }
     #[test]
     fn video_clock_correction_cancels_slow_drift() {

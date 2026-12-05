@@ -70,6 +70,12 @@ impl PacketSource {
             PacketSource::Disk(packet) => packet.pts,
         }
     }
+    pub fn size(&self) -> u32 {
+        match self {
+            PacketSource::Ram(packet) => packet.buffer.size() as u32,
+            PacketSource::Disk(packet) => packet.size,
+        }
+    }
     pub fn load(&self) -> Result<Packet> {
         match self {
             PacketSource::Ram(packet) => Ok(packet.clone()),

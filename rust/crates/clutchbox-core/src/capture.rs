@@ -117,6 +117,13 @@ pub fn audio_activity() -> Vec<clutchbox_capture::engine::AudioActivity> {
         None => Vec::new(),
     }
 }
+pub fn engine_age_seconds() -> Option<f64> {
+    let guard = lock();
+    guard
+        .as_ref()
+        .filter(|engine| engine.is_alive())
+        .map(|engine| engine.age_seconds())
+}
 pub const MIX_ACTIVITY_KEY: &str = clutchbox_capture::engine::MIX_ACTIVITY_KEY;
 pub fn active_monitor() -> Option<String> {
     ACTIVE_MONITOR
