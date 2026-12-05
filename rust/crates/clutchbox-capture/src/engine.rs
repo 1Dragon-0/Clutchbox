@@ -1440,8 +1440,10 @@ mod tests {
     }
     #[test]
     fn video_tail_skips_videoscale_at_native_size() {
-        let mut settings = CaptureSettings::default();
-        settings.resolution = Some((1920, 1080));
+        let settings = CaptureSettings {
+            resolution: Some((1920, 1080)),
+            ..Default::default()
+        };
         let native = video_tail(&settings, "vaapi", Some((1920, 1080)));
         assert!(!native.contains("videoscale"), "{native}");
         let scaled = video_tail(&settings, "vaapi", Some((2560, 1440)));
